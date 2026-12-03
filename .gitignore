@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+.vscode/
+lab2/peakrdl/
+.launcher_data/
+launcher-windows-*.bat
+db/
+incremental_db/
+output_files/
+work/
+transcript
+*.wlf
+*.qws
+~$*

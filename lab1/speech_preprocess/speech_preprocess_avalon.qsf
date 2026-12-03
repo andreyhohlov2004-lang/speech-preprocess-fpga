@@ -1,0 +1,30 @@
+set_global_assignment -name VERILOG_MACRO "SPEECH_REGISTER_BRIDGE=1"
+set_global_assignment -name SYSTEMVERILOG_FILE registers/speech_registers_pkg.sv
+set_global_assignment -name SYSTEMVERILOG_FILE registers/speech_registers.sv
+set_global_assignment -name FAMILY "Stratix II"
+set_global_assignment -name DEVICE EP2S15F484C3
+set_global_assignment -name TOP_LEVEL_ENTITY speech_preprocess_avalon
+set_global_assignment -name ORIGINAL_QUARTUS_VERSION "9.1 SP2"
+set_global_assignment -name EDA_SIMULATION_TOOL "ModelSim-Altera (Verilog)"
+set_global_assignment -name EDA_OUTPUT_DATA_FORMAT VERILOG -section_id eda_simulation
+set_global_assignment -name SYSTEMVERILOG_FILE input_ram/speech_input_ram.sv
+set_global_assignment -name SYSTEMVERILOG_FILE fir/fir_mac_fsm.sv
+set_global_assignment -name SYSTEMVERILOG_FILE fir/fir_mac_datapath.sv
+set_global_assignment -name SYSTEMVERILOG_FILE fir/fir_preemphasis.sv
+set_global_assignment -name SYSTEMVERILOG_FILE frame_buffer/speech_frame_buffer.sv
+set_global_assignment -name SYSTEMVERILOG_FILE window/speech_window.sv
+set_global_assignment -name SYSTEMVERILOG_FILE window/window_coefficients.sv
+set_global_assignment -name SYSTEMVERILOG_FILE fft/speech_fft.sv
+set_global_assignment -name SYSTEMVERILOG_FILE spectral_power/speech_power.sv
+set_global_assignment -name SYSTEMVERILOG_FILE mel/speech_mel_coefficients.sv
+set_global_assignment -name SYSTEMVERILOG_FILE mel/speech_mel.sv
+set_global_assignment -name SYSTEMVERILOG_FILE logarithm/speech_log2.sv
+set_global_assignment -name SYSTEMVERILOG_FILE normalization/speech_divider.sv
+set_global_assignment -name SYSTEMVERILOG_FILE normalization/speech_sqrt.sv
+set_global_assignment -name SYSTEMVERILOG_FILE normalization/speech_normalization.sv
+set_global_assignment -name SYSTEMVERILOG_FILE output_fifo/speech_fifo.sv
+set_global_assignment -name SYSTEMVERILOG_FILE output_fifo/speech_result_fifo.sv
+set_global_assignment -name SYSTEMVERILOG_FILE speech_preprocess.sv
+set_global_assignment -name SYSTEMVERILOG_FILE speech_preprocess_avalon.sv
+
+set_global_assignment -name LAST_QUARTUS_VERSION "9.1 SP2"

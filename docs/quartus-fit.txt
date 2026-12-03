@@ -1,0 +1,17 @@
+Fitter Status : Successful - Sat Nov 28 17:53:59 2026
+Quartus II Version : 9.1 Build 350 03/24/2010 SP 2 SJ Web Edition
+Revision Name : speech_preprocess_avalon
+Top-level Entity Name : speech_preprocess_avalon
+Family : Stratix II
+Device : EP2S15F484C3
+Timing Models : Final
+Logic utilization : 45 %
+    Combinational ALUTs : 4,238 / 12,480 ( 34 % )
+    Dedicated logic registers : 2,152 / 12,480 ( 17 % )
+Total registers : 2152
+Total pins : 81 / 343 ( 24 % )
+Total virtual pins : 0
+Total block memory bits : 157,576 / 419,328 ( 38 % )
+DSP block 9-bit elements : 70 / 96 ( 73 % )
+Total PLLs : 0 / 6 ( 0 % )
+Total DLLs : 0 / 2 ( 0 % )

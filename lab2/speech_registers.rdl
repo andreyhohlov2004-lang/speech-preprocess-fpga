@@ -1,0 +1,461 @@
+addrmap speech_registers {
+    name = "Регистры предобработки речи";
+    desc = "Avalon-MM с 32-битными словами. Смещения в таблицах указаны в байтах. Входные PCM16 загружаются в RAM, готовые векторы читаются из FIFO.";
+    default regwidth = 32;
+    default accesswidth = 32;
+
+    reg {
+        name = "VERSION";
+        desc = "Текущая версия аппаратного блока";
+        field { sw = r; hw = na; desc = "Текущая версия аппаратного блока"; }
+            value[31:0] = 65537;
+    } VERSION @ 0x00;
+
+    reg {
+        name = "CONTROL";
+        desc = "Разрешение работы, запуск, программный сброс, непрерывный режим и обход отдельных блоков";
+        field { sw = rw; hw = r; desc = "1 — разрешить работу всего тракта; 0 — остановить обработку"; }
+            enable[0:0] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Запуск обработки одного кадра; аппаратура автоматически сбрасывает бит"; }
+            start[1:1] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Программный сброс автоматов, счётчиков и буферов"; }
+            soft_reset[2:2] = 0;
+        field { sw = rw; hw = r; desc = "1 — непрерывная обработка; 0 — обработка одного кадра по START"; }
+            continuous[3:3] = 0;
+        field { sw = rw; hw = r; desc = "1 — передавать данные в обход КИХ-фильтра"; }
+            bypass_fir[4:4] = 0;
+        field { sw = rw; hw = r; desc = "1 — передавать кадр в БПФ без оконной обработки"; }
+            bypass_window[5:5] = 0;
+        field { sw = rw; hw = r; desc = "1 — завершить обработку после расчёта спектральной мощности"; }
+            bypass_mel[6:6] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Сброс SAMPLE_COUNT, FRAME_COUNT и OUTPUT_COUNT"; }
+            clear_counters[7:7] = 0;
+    } CONTROL @ 0x04;
+
+    reg {
+        name = "STATUS";
+        desc = "Текущее состояние тракта обработки";
+        field { sw = r; hw = w; desc = "Модуль готов принять команду или новый отсчёт"; }
+            ready[0:0] = 1;
+        field { sw = r; hw = w; desc = "Выполняется обработка"; }
+            busy[1:1] = 0;
+        field { sw = r; hw = w; desc = "Зарезервированный снимок состояния I2S. В варианте с входной RAM всегда 0"; }
+            i2s_active[2:2] = 0;
+        field { sw = r; hw = w; desc = "Хватает отсчётов на кадр текущей длины"; }
+            buffer_ready[3:3] = 0;
+        field { sw = r; hw = w; desc = "Выполняется оконная обработка"; }
+            window_busy[4:4] = 0;
+        field { sw = r; hw = w; desc = "Выполняется БПФ"; }
+            fft_busy[5:5] = 0;
+        field { sw = r; hw = w; desc = "Вычисляется спектральная мощность"; }
+            power_busy[6:6] = 0;
+        field { sw = r; hw = w; desc = "Выполняются Mel-фильтрация, логарифмирование и нормирование"; }
+            mel_busy[7:7] = 0;
+        field { sw = r; hw = w; desc = "В FIFO есть полный готовый вектор"; }
+            result_valid[8:8] = 0;
+        field { sw = r; hw = w; desc = "Имеется активный и разрешённый запрос прерывания"; }
+            irq_pending[9:9] = 0;
+        field { sw = r; hw = w; desc = "В ERROR_STATUS установлен хотя бы один флаг"; }
+            error[10:10] = 0;
+    } STATUS @ 0x08;
+
+    reg {
+        name = "IRQ_STATUS";
+        desc = "Флаги событий и запросов прерывания";
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Сформирован новый кадр"; }
+            frame_ready_irq[0:0] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "БПФ завершено"; }
+            fft_done_irq[1:1] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Готов новый выходной вектор"; }
+            result_ready_irq[2:2] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Возникла аппаратная ошибка"; }
+            error_irq[3:3] = 0;
+    } IRQ_STATUS @ 0x0C;
+
+    reg {
+        name = "IRQ_ENABLE";
+        desc = "Разрешение отдельных источников прерывания";
+        field { sw = rw; hw = r; desc = "Разрешить прерывание при готовности кадра"; }
+            frame_ready_ie[0:0] = 0;
+        field { sw = rw; hw = r; desc = "Разрешить прерывание после БПФ"; }
+            fft_done_ie[1:1] = 0;
+        field { sw = rw; hw = r; desc = "Разрешить прерывание при готовности результата"; }
+            result_ready_ie[2:2] = 0;
+        field { sw = rw; hw = r; desc = "Разрешить прерывание при ошибке"; }
+            error_ie[3:3] = 0;
+    } IRQ_ENABLE @ 0x10;
+
+    reg {
+        name = "SAMPLE_RATE";
+        desc = "Частота дискретизации. Тракт поддерживает 16000 Гц";
+        field { sw = rw; hw = r; desc = "Частота дискретизации. Тракт поддерживает 16000 Гц"; }
+            value[31:0] = 16000;
+    } SAMPLE_RATE @ 0x14;
+
+    reg {
+        name = "SAMPLE_FORMAT";
+        desc = "Формат входного отсчёта: 16 бит, signed, mono";
+        field { sw = rw; hw = r; desc = "Разрядность входного отсчёта; для проекта 16"; }
+            sample_width[4:0] = 16;
+        field { sw = rw; hw = r; desc = "1 — знаковое представление"; }
+            signed_data[5:5] = 1;
+        field { sw = rw; hw = r; desc = "Поддерживается 00, моно PCM16"; }
+            channel_mode[7:6] = 0;
+    } SAMPLE_FORMAT @ 0x18;
+
+    reg {
+        name = "FRAME_LENGTH";
+        desc = "Длина кадра от 1 до 400 отсчётов. Изменение применяется при запуске нового кадра";
+        field { sw = rw; hw = r; desc = "Длина кадра от 1 до 400 отсчётов. Изменение применяется при запуске нового кадра"; }
+            value[31:0] = 400;
+    } FRAME_LENGTH @ 0x1C;
+
+    reg {
+        name = "FRAME_HOP";
+        desc = "Шаг кадра от 1 до FRAME_LENGTH отсчётов";
+        field { sw = rw; hw = r; desc = "Шаг кадра от 1 до FRAME_LENGTH отсчётов"; }
+            value[31:0] = 160;
+    } FRAME_HOP @ 0x20;
+
+    reg {
+        name = "FFT_LENGTH";
+        desc = "Размер БПФ. Степень двойки от 2 до 512, не меньше длины кадра";
+        field { sw = rw; hw = r; desc = "Размер БПФ. Степень двойки от 2 до 512, не меньше длины кадра"; }
+            value[31:0] = 512;
+    } FFT_LENGTH @ 0x24;
+
+    reg {
+        name = "FIR_ALPHA";
+        desc = "Коэффициент предыскажения alpha в Q1.15, по умолчанию 31785";
+        field { sw = rw; hw = r; desc = "Коэффициент предыскажения alpha в Q1.15, по умолчанию 31785"; }
+            value[15:0] = 31785;
+    } FIR_ALPHA @ 0x28;
+
+    reg {
+        name = "SAMPLE_COUNT";
+        desc = "Количество принятых входных отсчётов";
+        field { sw = r; hw = w; desc = "Количество принятых входных отсчётов"; }
+            value[31:0] = 0;
+    } SAMPLE_COUNT @ 0x2C;
+
+    reg {
+        name = "BUFFER_LEVEL";
+        desc = "Количество действительных отсчётов в кольцевом буфере";
+        field { sw = r; hw = w; desc = "Количество действительных отсчётов в кольцевом буфере"; }
+            value[31:0] = 0;
+    } BUFFER_LEVEL @ 0x30;
+
+    reg {
+        name = "BUFFER_WRITE_PTR";
+        desc = "Текущий указатель записи кольцевого буфера";
+        field { sw = r; hw = w; desc = "Текущий указатель записи кольцевого буфера"; }
+            value[31:0] = 0;
+    } BUFFER_WRITE_PTR @ 0x34;
+
+    reg {
+        name = "FRAME_COUNT";
+        desc = "Количество сформированных кадров";
+        field { sw = r; hw = w; desc = "Количество сформированных кадров"; }
+            value[31:0] = 0;
+    } FRAME_COUNT @ 0x38;
+
+    reg {
+        name = "OUTPUT_COUNT";
+        desc = "Количество сформированных выходных векторов";
+        field { sw = r; hw = w; desc = "Количество сформированных выходных векторов"; }
+            value[31:0] = 0;
+    } OUTPUT_COUNT @ 0x3C;
+
+    reg {
+        name = "ERROR_STATUS";
+        desc = "Флаги аппаратных ошибок";
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Запись PCM16 отклонена. RAM занята, неверный адрес или отключён один из младших байтов"; }
+            input_overflow[0:0] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Переполнение кольцевого буфера"; }
+            buffer_overflow[1:1] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Чтение отсутствующего элемента FIFO или освобождение пустого FIFO"; }
+            buffer_underflow[2:2] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Ошибка памяти коэффициентов окна"; }
+            window_error[3:3] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Ошибка запуска или выполнения БПФ"; }
+            fft_error[4:4] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Ошибка Mel-фильтрации или коэффициентов"; }
+            mel_error[5:5] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Готовый вектор ждёт места в FIFO. Данные удерживаются до освобождения места"; }
+            result_overflow[6:6] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Записана недопустимая конфигурация"; }
+            config_error[7:7] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Недопустимый адрес коэффициента"; }
+            coef_addr_error[8:8] = 0;
+    } ERROR_STATUS @ 0x40;
+
+    reg {
+        name = "FSM_STATE";
+        desc = "Текущий этап. 0 ожидание, 1 входная RAM, 2 окно, 3 БПФ или мощность, 4 Mel и нормирование, 5 ожидание места в FIFO";
+        field { sw = r; hw = w; desc = "Текущий этап. 0 ожидание, 1 входная RAM, 2 окно, 3 БПФ или мощность, 4 Mel и нормирование, 5 ожидание места в FIFO"; }
+            value[31:0] = 0;
+    } FSM_STATE @ 0x44;
+
+    reg {
+        name = "WINDOW_CFG";
+        desc = "Настройка оконной обработки";
+        field { sw = rw; hw = r; desc = "Разрешить оконную обработку"; }
+            window_enable[0:0] = 1;
+        field { sw = rw; hw = r; desc = "00 — прямоугольное; 01 — Хэмминга; 10 — Ханна; 11 — пользовательское"; }
+            window_type[2:1] = 1;
+        field { sw = rw; hw = r; desc = "0 — ROM; 1 — загружаемая RAM"; }
+            coef_from_ram[3:3] = 0;
+        field { sw = rw; hw = r; desc = "Разрешить насыщение результата"; }
+            saturation_enable[4:4] = 1;
+    } WINDOW_CFG @ 0x48;
+
+    reg {
+        name = "WINDOW_ADDR";
+        desc = "Адрес коэффициента окна 0–399. По автоинкременту после 399 следует 0";
+        field { sw = rw; hw = rw; we; desc = "Адрес коэффициента окна 0–399. По автоинкременту после 399 следует 0"; }
+            value[31:0] = 0;
+    } WINDOW_ADDR @ 0x4C;
+
+    reg {
+        name = "WINDOW_DATA";
+        desc = "Знаковый коэффициент окна Q1.15 в младших 16 битах. Прочитанное значение расширяется со знаком";
+        field { sw = rw; hw = rw; we; desc = "Знаковый коэффициент окна Q1.15 в младших 16 битах. Прочитанное значение расширяется со знаком"; }
+            value[31:0] = 0;
+    } WINDOW_DATA @ 0x50;
+
+    reg {
+        name = "WINDOW_CMD";
+        desc = "Команда чтения или записи коэффициента окна";
+        field { sw = w; hw = r; singlepulse; desc = "Записать WINDOW_DATA по WINDOW_ADDR"; }
+            write[0:0] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Прочитать коэффициент по WINDOW_ADDR"; }
+            read[1:1] = 0;
+        field { sw = rw; hw = r; desc = "Автоматически увеличить WINDOW_ADDR после операции"; }
+            auto_increment[2:2] = 0;
+        field { sw = r; hw = w; desc = "Операция с памятью выполняется"; }
+            busy[3:3] = 0;
+        field { sw = r; hw = w; desc = "В WINDOW_DATA находятся действительные данные"; }
+            data_valid[4:4] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Ошибка адреса или доступа"; }
+            error[5:5] = 0;
+    } WINDOW_CMD @ 0x54;
+
+    reg {
+        name = "FFT_CFG";
+        desc = "Настройка и запуск блока БПФ";
+        field { sw = rw; hw = r; desc = "Разрешить работу БПФ"; }
+            fft_enable[0:0] = 1;
+        field { sw = w; hw = r; singlepulse; desc = "Импульс запуска одного кадра. При FFT_ENABLE=0 разрешает один запуск"; }
+            fft_start[1:1] = 0;
+        field { sw = rw; hw = r; desc = "0 — прямое; 1 — обратное БПФ"; }
+            inverse[2:2] = 0;
+        field { sw = rw; hw = r; desc = "0 сдвиг на один бит в каждой бабочке, 1 без масштабирования. Значения 2–15 недопустимы"; }
+            scale_mode[6:3] = 0;
+        field { sw = rw; hw = r; desc = "Дополнять кадр с 400 до 512 нулями"; }
+            zero_padding[7:7] = 1;
+        field { sw = rw; hw = r; desc = "Разрешить насыщение при переполнении"; }
+            saturation_enable[8:8] = 1;
+    } FFT_CFG @ 0x58;
+
+    reg {
+        name = "FFT_STATUS";
+        desc = "Состояние блока БПФ";
+        field { sw = r; hw = w; desc = "Блок БПФ готов принять кадр"; }
+            ready[0:0] = 1;
+        field { sw = r; hw = w; desc = "Выполняется БПФ"; }
+            busy[1:1] = 0;
+        field { sw = r; hw = w; desc = "Преобразование завершено"; }
+            done[2:2] = 0;
+        field { sw = r; hw = w; desc = "Ошибка БПФ"; }
+            error[3:3] = 0;
+    } FFT_STATUS @ 0x5C;
+
+    reg {
+        name = "MEL_CFG";
+        desc = "Настройка Mel-фильтрации, логарифмирования и нормирования";
+        field { sw = rw; hw = r; desc = "Разрешить Mel-фильтрацию"; }
+            mel_enable[0:0] = 1;
+        field { sw = rw; hw = r; desc = "Разрешить логарифмирование"; }
+            log_enable[1:1] = 1;
+        field { sw = rw; hw = r; desc = "Разрешить нормирование"; }
+            norm_enable[2:2] = 1;
+        field { sw = rw; hw = r; desc = "От 1 до 64 полос. Встроенная таблица задана для 40 полос"; }
+            mel_bank_num[10:3] = 40;
+        field { sw = rw; hw = r; desc = "Разрешить насыщение"; }
+            saturation_enable[11:11] = 1;
+    } MEL_CFG @ 0x60;
+
+    reg {
+        name = "MEL_COEF_ADDR";
+        desc = "Адрес 2*k512 + slot от 0 до 513. slot равен 0 или 1";
+        field { sw = rw; hw = rw; we; desc = "Адрес 2*k512 + slot от 0 до 513. slot равен 0 или 1"; }
+            value[31:0] = 0;
+    } MEL_COEF_ADDR @ 0x64;
+
+    reg {
+        name = "MEL_COEF_DATA";
+        desc = "Коэффициент Mel RAM. Биты [21:16] задают полосу 0–63, [15:0] задают беззнаковый вес от 0 до 32768. Биты [31:22] равны нулю";
+        field { sw = rw; hw = rw; we; desc = "Коэффициент Mel RAM. Биты [21:16] задают полосу 0–63, [15:0] задают беззнаковый вес от 0 до 32768. Биты [31:22] равны нулю"; }
+            value[31:0] = 0;
+    } MEL_COEF_DATA @ 0x68;
+
+    reg {
+        name = "MEL_COEF_CMD";
+        desc = "Команда чтения или записи коэффициента Mel-фильтра";
+        field { sw = w; hw = r; singlepulse; desc = "Записать MEL_COEF_DATA"; }
+            write[0:0] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Прочитать коэффициент"; }
+            read[1:1] = 0;
+        field { sw = rw; hw = r; desc = "Автоматически увеличить адрес"; }
+            auto_increment[2:2] = 0;
+        field { sw = r; hw = w; desc = "Операция выполняется"; }
+            busy[3:3] = 0;
+        field { sw = r; hw = w; desc = "Прочитанные данные действительны"; }
+            data_valid[4:4] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Ошибка доступа"; }
+            error[5:5] = 0;
+    } MEL_COEF_CMD @ 0x6C;
+
+    reg {
+        name = "NORM_CFG";
+        desc = "Настройка логарифмирования и нормирования";
+        field { sw = rw; hw = r; desc = "Включить логарифмирование"; }
+            log_enable[0:0] = 1;
+        field { sw = rw; hw = r; desc = "Вычитать среднее значение"; }
+            mean_sub_enable[1:1] = 1;
+        field { sw = rw; hw = r; desc = "Нормировать по дисперсии"; }
+            var_norm_enable[2:2] = 1;
+        field { sw = rw; hw = r; desc = "Ограничивать результат заданным диапазоном"; }
+            clip_enable[3:3] = 1;
+        field { sw = rw; hw = r; desc = "Арифметический сдвиг выходного результата"; }
+            output_shift[7:4] = 0;
+        field { sw = rw; hw = r; desc = "Включить насыщение"; }
+            saturation_enable[8:8] = 1;
+    } NORM_CFG @ 0x70;
+
+    reg {
+        name = "RESULT_ADDR";
+        desc = "Индекс элемента первого готового вектора в выходном FIFO";
+        field { sw = rw; hw = r; desc = "Индекс элемента первого готового вектора в выходном FIFO"; }
+            value[31:0] = 0;
+    } RESULT_ADDR @ 0x74;
+
+    external reg {
+        name = "RESULT_DATA";
+        desc = "Чтение элемента по RESULT_ADDR. Mel-признак расширяется со знаком, мощность расширяется нулями. Ошибка индекса возвращает ноль и выставляет BUFFER_UNDERFLOW";
+        field { sw = r; hw = w; desc = "Чтение элемента по RESULT_ADDR. Mel-признак расширяется со знаком, мощность расширяется нулями. Ошибка индекса возвращает ноль и выставляет BUFFER_UNDERFLOW"; }
+            value[31:0];
+    } RESULT_DATA @ 0x78;
+
+    reg {
+        name = "RESULT_LENGTH";
+        desc = "Число элементов первого готового вектора в FIFO";
+        field { sw = r; hw = w; desc = "Число элементов первого готового вектора в FIFO"; }
+            value[31:0] = 0;
+    } RESULT_LENGTH @ 0x7C;
+
+    reg {
+        name = "RESULT_FRAME_ID";
+        desc = "Номер кадра, которому соответствует результат";
+        field { sw = r; hw = w; desc = "Номер кадра, которому соответствует результат"; }
+            value[31:0] = 0;
+    } RESULT_FRAME_ID @ 0x80;
+
+    reg {
+        name = "RESULT_RELEASE";
+        desc = "Освобождение прочитанного результата";
+        field { sw = w; hw = r; singlepulse; desc = "Освободить текущий результат"; }
+            release_frame[0:0] = 0;
+        field { sw = w; hw = r; singlepulse; desc = "Очистить весь выходной буфер"; }
+            clear_all[1:1] = 0;
+    } RESULT_RELEASE @ 0x84;
+
+    reg {
+        name = "DEBUG_SELECT";
+        desc = "Выбор внутреннего сигнала для отладки";
+        field { sw = rw; hw = r; desc = "0 входная RAM, 1 КИХ, 2 кольцевой буфер, 3 окно, 4 БПФ, 5 мощность, 6 Mel, 7 нормирование"; }
+            block_select[3:0] = 0;
+        field { sw = rw; hw = r; desc = "Для БПФ бит 4 выбирает Re или Im. Для мощности бит 4 выбирает младшее или старшее слово"; }
+            signal_select[7:4] = 0;
+        field { sw = rw; hw = r; desc = "Зарезервировано для адресной отладки. Блок показывает текущие сигналы"; }
+            index[15:8] = 0;
+        field { sw = rw; hw = r; desc = "Расширять со знаком отсчёты PCM16 и нормализованный признак при чтении DEBUG_DATA"; }
+            signed_view[16:16] = 0;
+    } DEBUG_SELECT @ 0x88;
+
+    reg {
+        name = "DEBUG_DATA";
+        desc = "Выбранное отладочное значение";
+        field { sw = r; hw = w; desc = "Выбранное отладочное значение"; }
+            value[31:0] = 0;
+    } DEBUG_DATA @ 0x8C;
+
+    reg {
+        name = "INPUT_ADDR";
+        desc = "Адрес для записи в RAM";
+        field { sw = rw; hw = rw; we; desc = "Адрес PCM16 от 0 до 1023. При автоинкременте после 1023 следует 0"; }
+            value[31:0] = 0;
+    } INPUT_ADDR @ 0x90;
+
+    external reg {
+        name = "INPUT_DATA";
+        desc = "Запись PCM16 во входную RAM. Должны быть разрешены оба младших байта";
+        field { sw = w; hw = r; desc = "Знаковый отсчёт PCM16"; }
+            pcm16[15:0];
+    } INPUT_DATA @ 0x94;
+
+    reg {
+        name = "INPUT_BASE";
+        desc = "Начальный адрес порции в RAM";
+        field { sw = rw; hw = r; desc = "Начальный адрес от 0 до 1023"; }
+            value[31:0] = 0;
+    } INPUT_BASE @ 0x98;
+
+    reg {
+        name = "INPUT_LENGTH";
+        desc = "Размер порции в RAM";
+        field { sw = rw; hw = r; desc = "Число отсчётов 1–1024. INPUT_BASE + INPUT_LENGTH должно быть не больше 1024"; }
+            value[31:0] = 0;
+    } INPUT_LENGTH @ 0x9C;
+
+    reg {
+        name = "INPUT_CMD";
+        desc = "Команда выдачи порции из входной RAM";
+        field { sw = w; hw = r; singlepulse; desc = "Импульс запуска чтения входной RAM"; }
+            start[0:0] = 0;
+        field { sw = rw; hw = r; desc = "Увеличивать INPUT_ADDR после принятой записи INPUT_DATA"; }
+            auto_increment[1:1] = 0;
+    } INPUT_CMD @ 0xA0;
+
+    reg {
+        name = "INPUT_STATUS";
+        desc = "Состояние передачи из входной RAM";
+        field { sw = r; hw = w; desc = "RAM передаёт порцию в тракт"; }
+            busy[0:0] = 0;
+        field { sw = rw; hw = r; onwrite = woclr; hwset; hwclr; precedence = hw; desc = "Последний отсчёт порции принят трактом. Сбрасывается новым запуском или записью 1"; }
+            done[1:1] = 0;
+        field { sw = r; hw = w; desc = "Число оставшихся отсчётов"; }
+            remaining[18:8] = 0;
+    } INPUT_STATUS @ 0xA4;
+
+    reg {
+        name = "FIFO_STATUS";
+        desc = "Заполнение выходного FIFO";
+        field { sw = r; hw = w; desc = "Первый вектор готов для чтения"; }
+            available[0:0] = 0;
+        field { sw = r; hw = w; desc = "Тракт ждёт места для очередного вектора"; }
+            blocked[1:1] = 0;
+        field { sw = r; hw = w; desc = "Количеcтво готовых векторов от 0 до 16"; }
+            frames[6:2] = 0;
+        field { sw = r; hw = w; desc = "Число занятых 16-битных слов от 0 до 1024"; }
+            words[20:10] = 0;
+    } FIFO_STATUS @ 0xA8;
+
+    reg {
+        name = "RESULT_FORMAT";
+        desc = "Формат первого вектора FIFO";
+        field { sw = r; hw = w; desc = "0 знаковые Mel-признаки, 1 беззнаковая спектральная мощность"; }
+            is_power[0:0] = 0;
+    } RESULT_FORMAT @ 0xAC;
+
+};
