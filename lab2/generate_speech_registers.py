@@ -48,6 +48,27 @@ const MathJax = {Hub: {Queue() {}}};
     index.write_text(html, encoding='utf-8')
 
 
+def style_register_rtl(source):
+    # Packed structs are required by the Quartus version used for this project.
+    source = re.sub(r'\bstruct\s*\{', 'struct packed {', source)
+    source = re.sub(r'\bwire\b', 'logic', source)
+    ports = {'rst': 'i_srst', 'hwif_in': 'i_hwif', 'hwif_out': 'o_hwif'}
+    for direction, name in re.findall(r'^ +(input|output) +[^\n]+? +(\w+) *,?$', source, re.M):
+        ports.setdefault(name, ('i_' if direction == 'input' else 'o_') + name)
+    names = r'\b(?:' + '|'.join(ports) + r')\b'
+    source = re.sub(names, lambda match: ports[match[0]], source)
+    source = re.sub(r'^ +', lambda match: ' ' * (len(match[0]) // 2), source, flags=re.M)
+    declarations = r'^ {4}(input|output) +(\S+)(?: +(\[[^]]+\]))? +(\w+,?)$'
+    source = re.sub(declarations, lambda match:
+                    f'  {match[1]:6} {match[2]:5} {(match[3] or ""):6} {match[4]}',
+                    source, flags=re.M)
+    source = re.sub(r'^  \);', ');', source, count=1, flags=re.M)
+    source = re.sub(r'\b(if|for|case)\( *(.*?) *\)(?= *begin\b)',
+                    r'\1( \2 )', source)
+    source = re.sub(r'@\( *(posedge [^\n)]*?) *\)', r'@( \1 )', source)
+    return source
+
+
 def generate_map(export_rtl, export_html, export_doc):
     compiler = RDLCompiler()
     for udp in ALL_UDPS:
@@ -62,10 +83,7 @@ def generate_map(export_rtl, export_html, export_doc):
         for name in ('speech_registers_pkg.sv', 'speech_registers.sv'):
             file = target / name
             source = file.read_text(encoding='utf-8')
-            # The map has no unpacked array fields. Packing the generated structs
-            # preserves their contents and permits older FPGA tools to wire them.
-            source = re.sub(r'\bstruct\s*\{', 'struct packed {', source)
-            file.write_text(source, encoding='utf-8')
+            file.write_text(style_register_rtl(source), encoding='utf-8', newline='\n')
         project = HERE.parent / 'lab1' / 'speech_preprocess'
         if (project / 'speech_preprocess_avalon.qsf').is_file():
             destination = project / 'registers'

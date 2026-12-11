@@ -38,11 +38,11 @@ proc emit_sources {name} {
 }
 
 add_interface clock clock end
-add_interface_port clock clk clk Input 1
+add_interface_port clock i_clk clk Input 1
 add_interface reset reset end
 set_interface_property reset associatedClock clock
 set_interface_property reset synchronousEdges BOTH
-add_interface_port reset reset_n reset_n Input 1
+add_interface_port reset i_srst_n reset_n Input 1
 
 add_interface slave avalon end
 set_interface_property slave associatedClock clock
@@ -52,17 +52,17 @@ set_interface_property slave maximumPendingReadTransactions 1
 set_interface_property slave readLatency 0
 set_interface_property slave readWaitTime 0
 set_interface_property slave writeWaitTime 0
-add_interface_port slave avs_address address Input 6
-add_interface_port slave avs_read read Input 1
-add_interface_port slave avs_write write Input 1
-add_interface_port slave avs_writedata writedata Input 32
-add_interface_port slave avs_byteenable byteenable Input 4
-add_interface_port slave avs_waitrequest waitrequest Output 1
-add_interface_port slave avs_readdata readdata Output 32
-add_interface_port slave avs_readdatavalid readdatavalid Output 1
+add_interface_port slave i_avs_address address Input 6
+add_interface_port slave i_avs_read read Input 1
+add_interface_port slave i_avs_write write Input 1
+add_interface_port slave i_avs_writedata writedata Input 32
+add_interface_port slave i_avs_byteenable byteenable Input 4
+add_interface_port slave o_avs_waitrequest waitrequest Output 1
+add_interface_port slave o_avs_readdata readdata Output 32
+add_interface_port slave o_avs_readdatavalid readdatavalid Output 1
 
 add_interface interrupt interrupt sender
 set_interface_property interrupt associatedAddressablePoint slave
 set_interface_property interrupt associatedClock clock
 set_interface_property interrupt associatedReset reset
-add_interface_port interrupt irq irq Output 1
+add_interface_port interrupt o_irq irq Output 1

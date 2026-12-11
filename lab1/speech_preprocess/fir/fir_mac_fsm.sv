@@ -1,41 +1,44 @@
 module fir_mac_fsm (
-    input  wire i_clk,
-    input  wire i_reset,
-    input  wire i_start,
-    output wire o_idle,
-    output wire o_tap_select,
-    output wire o_acc_load,
-    output wire o_acc_add,
-    output wire o_write_result
+  input  logic         i_clk,
+  input  logic         i_srst,
+
+  input  logic         i_start,
+  output logic         o_idle,
+  output logic         o_tap_select,
+  output logic         o_acc_load,
+  output logic         o_acc_add,
+  output logic         o_write_result
 );
-    localparam [1:0] IDLE_ST  = 2'd0;
-    localparam [1:0] LOAD_ST  = 2'd1;
-    localparam [1:0] ADD_ST   = 2'd2;
-    localparam [1:0] FINAL_ST = 2'd3;
+  typedef enum logic [1:0] {
+    IDLE_S  = 2'd0,
+    LOAD_S  = 2'd1,
+    ADD_S   = 2'd2,
+    FINAL_S = 2'd3
+  } state_t;
 
-    reg [1:0] state;
-    reg [1:0] next_state;
+  state_t state, next_state;
 
-    always @(posedge i_clk) begin
-        if (i_reset)
-            state <= IDLE_ST;
-        else
-            state <= next_state;
-    end
+  always_ff @( posedge i_clk ) begin
+    if( i_srst )
+      state <= IDLE_S;
+    else
+      state <= next_state;
+  end
 
-    always @* begin
-        case (state)
-            IDLE_ST:  next_state = i_start ? LOAD_ST : IDLE_ST;
-            LOAD_ST:  next_state = ADD_ST;
-            ADD_ST:   next_state = FINAL_ST;
-            FINAL_ST: next_state = IDLE_ST;
-            default:  next_state = IDLE_ST;
-        endcase
-    end
+  always_comb begin
+    next_state = state;
+    case( state )
+      IDLE_S:  next_state = i_start ? LOAD_S : IDLE_S;
+      LOAD_S:  next_state = ADD_S;
+      ADD_S:   next_state = FINAL_S;
+      FINAL_S: next_state = IDLE_S;
+      default: next_state = IDLE_S;
+    endcase
+  end
 
-    assign o_idle         = (state == IDLE_ST);
-    assign o_tap_select   = (state == ADD_ST);
-    assign o_acc_load     = (state == LOAD_ST);
-    assign o_acc_add      = (state == ADD_ST);
-    assign o_write_result = (state == FINAL_ST);
+  assign o_idle         = (state == IDLE_S);
+  assign o_tap_select   = (state == ADD_S);
+  assign o_acc_load     = (state == LOAD_S);
+  assign o_acc_add      = (state == ADD_S);
+  assign o_write_result = (state == FINAL_S);
 endmodule
